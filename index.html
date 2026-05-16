@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <title>ระบบเช็คชื่อนักศึกษา</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  
+  <!-- Libraries -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --brick: #b4532a;
+      --brick-dark: #8f3f1f;
+      --brick-light: #f97316;
+      --clay: #fff4ec;
+      --cream: #fffaf5;
+      --ink: #2f241f;
+    }
+    body { font-family: 'Kanit', sans-serif; background: var(--cream); color: var(--ink); }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 18px 45px -28px rgba(143, 63, 31, 0.65);
+      border: 1px solid rgba(180, 83, 42, 0.12);
+      border-radius: 0.75rem;
+    }
+    .btn-primary {
+      background: linear-gradient(to right, var(--brick-light), var(--brick));
+      color: white;
+      transition: all 0.3s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px rgba(180, 83, 42, 0.28);
+    }
+    .loader {
+      border: 4px solid #f3f3f3;
+      border-radius: 50%;
+      border-top: 4px solid var(--brick);
+      width: 24px;
+      height: 24px;
+      animation: spin 1s linear infinite;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    th { background-color: #fff7ed; color: #7c2d12; font-weight: 500; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.05em;}
+    td { color: #334155; }
+    .status-badge { padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.875rem; font-weight: 500; }
+    .status-มาเรียน { background-color: #dcfce7; color: #166534; }
+    .status-สาย { background-color: #fef08a; color: #854d0e; }
+    .status-ขาด { background-color: #fee2e2; color: #991b1b; }
+    .status-ลา { background-color: #e0e7ff; color: #3730a3; }
+    .status-Active { background-color: #dcfce7; color: #166534; }
+    .status-Closed { background-color: #f3f4f6; color: #4b5563; }
+    
+    /* Screen transition utility */
+    .app-screen { display: none; }
+    .app-screen.active-flex { display: flex; }
+    .app-screen.active-block { display: block; }
+    .public-shell {
+      background:
+        radial-gradient(circle at top left, rgba(249, 115, 22, 0.16), transparent 34rem),
+        linear-gradient(135deg, #fff7ed 0%, #ffffff 52%, #ffedd5 100%);
+    }
+    .brick-panel {
+      background: linear-gradient(135deg, #7c2d12 0%, #b4532a 54%, #f97316 100%);
+      color: white;
+      border-radius: 0.75rem;
+      box-shadow: 0 24px 60px -34px rgba(124, 45, 18, 0.85);
+    }
+    .metric-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(180, 83, 42, 0.14);
+      border-radius: 0.75rem;
+      box-shadow: 0 16px 42px -32px rgba(124, 45, 18, 0.65);
+    }
+    .metric-icon {
+      width: 3rem;
+      height: 3rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 0.75rem;
+      background: #fff7ed;
+      color: var(--brick);
+    }
+    .admin-card {
+      border-radius: 0.75rem;
+      border: 1px solid #fed7aa;
+      box-shadow: 0 14px 35px -30px rgba(124, 45, 18, 0.7);
+    }
+    .focus-brick:focus {
+      border-color: var(--brick);
+      box-shadow: 0 0 0 3px rgba(180, 83, 42, 0.18);
+    }
+    .qr-box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.75rem;
+      background: white;
+      border: 1px solid #fed7aa;
+      border-radius: 0.75rem;
+    }
+    .status-list-card {
+      min-height: 16rem;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 1. HOME SCREEN ==================== -->
+  <div id="screen-home" class="app-screen active-block min-h-screen public-shell">
+    <nav class="bg-white/80 backdrop-blur border-b border-orange-100 sticky top-0 z-20">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center mr-3 flex-shrink-0">
+            <i class="fa-solid fa-graduation-cap"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="font-bold text-lg sm:text-xl text-stone-800 truncate">ระบบเช็คชื่อเข้าเรียน</h1>
+            <p class="text-xs text-orange-700 hidden sm:block">Dashboard ภาพรวม</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="showScreen('screen-student')" class="px-3 sm:px-4 py-2 rounded-lg text-sm font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 transition">
+            <i class="fa-solid fa-user-graduate sm:mr-1"></i><span class="hidden sm:inline"> เช็คชื่อ</span>
+          </button>
+          <button onclick="showScreen('screen-admin-login')" class="px-3 sm:px-4 py-2 rounded-lg text-sm font-medium text-white bg-stone-800 hover:bg-stone-900 transition">
+            <i class="fa-solid fa-gear sm:mr-1"></i><span class="hidden sm:inline"> ตั้งค่า</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+      <section class="brick-panel p-6 sm:p-8 lg:p-10 mb-6 sm:mb-8">
+        <div class="grid grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-8 items-center">
+          <div>
+            <p class="text-orange-100 text-sm font-medium mb-2">Public Dashboard</p>
+            <h2 class="text-3xl sm:text-4xl font-bold leading-tight">ภาพรวมการเข้าเรียน</h2>
+            <p class="text-orange-50 mt-3 max-w-2xl">แสดงสรุปข้อมูลล่าสุดได้ทันที ส่วนการจัดการรายวิชา รอบเช็คชื่อ และการแก้ไขสถานะอยู่ในพื้นที่สำหรับผู้สอน</p>
+            <div class="mt-6 max-w-xl">
+              <label for="publicCourseFilter" class="block text-sm text-orange-100 mb-2">เลือกรายวิชาที่ต้องการแสดงผล</label>
+              <div class="flex flex-col sm:flex-row gap-3">
+                <select id="publicCourseFilter" onchange="loadDashboardStats()" class="flex-1 px-4 py-3 rounded-lg border border-white/30 bg-white text-stone-800 focus-brick outline-none">
+                  <option value="">ทุกรายวิชา</option>
+                </select>
+                <button onclick="loadDashboardStats()" class="px-5 py-3 rounded-lg bg-white/15 border border-white/20 text-white font-semibold hover:bg-white/20 transition">
+                  <i class="fa-solid fa-rotate-right mr-2"></i>รีเฟรช
+                </button>
+                <button onclick="exportAttendanceExcel()" class="px-5 py-3 rounded-lg bg-white text-orange-800 font-semibold hover:bg-orange-50 transition">
+                  <i class="fa-solid fa-file-excel mr-2"></i>Excel
+                </button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-3 mt-6">
+              <button onclick="showScreen('screen-student')" class="px-5 py-3 rounded-lg bg-white text-orange-800 font-semibold hover:bg-orange-50 transition">
+                <i class="fa-regular fa-calendar-check mr-2"></i>เช็คชื่อเข้าเรียน
+              </button>
+              <button onclick="showScreen('screen-admin-login')" class="px-5 py-3 rounded-lg bg-stone-900/70 text-white font-semibold hover:bg-stone-900 transition">
+                <i class="fa-solid fa-lock mr-2"></i>เข้าสู่ระบบตั้งค่า
+              </button>
+            </div>
+          </div>
+          <div class="bg-white/12 border border-white/20 rounded-xl p-5">
+            <div class="grid grid-cols-2 gap-3">
+              <div class="bg-white/16 rounded-lg p-4">
+                <p class="text-sm text-orange-100">วิชาทั้งหมด</p>
+                <p class="text-4xl font-bold mt-2" id="public-dash-courses">0</p>
+              </div>
+              <div class="bg-white/16 rounded-lg p-4">
+                <p class="text-sm text-orange-100">มาเรียน</p>
+                <p class="text-4xl font-bold mt-2" id="public-dash-present">0</p>
+              </div>
+              <div class="bg-white/16 rounded-lg p-4">
+                <p class="text-sm text-orange-100">สาย</p>
+                <p class="text-4xl font-bold mt-2" id="public-dash-late">0</p>
+              </div>
+              <div class="bg-white/16 rounded-lg p-4">
+                <p class="text-sm text-orange-100">ขาด/ลา</p>
+                <p class="text-4xl font-bold mt-2" id="public-dash-absent">0</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="metric-card p-5">
+          <div class="metric-icon mb-4"><i class="fa-solid fa-book-open"></i></div>
+          <p class="text-sm text-stone-500 font-medium">รายวิชา</p>
+          <p class="text-3xl font-bold text-stone-800 mt-1" id="public-card-courses">0</p>
+        </div>
+        <div class="metric-card p-5">
+          <div class="metric-icon mb-4"><i class="fa-solid fa-user-check"></i></div>
+          <p class="text-sm text-stone-500 font-medium">มาเรียน</p>
+          <p class="text-3xl font-bold text-emerald-700 mt-1" id="public-card-present">0</p>
+        </div>
+        <div class="metric-card p-5">
+          <div class="metric-icon mb-4"><i class="fa-solid fa-clock"></i></div>
+          <p class="text-sm text-stone-500 font-medium">มาสาย</p>
+          <p class="text-3xl font-bold text-amber-700 mt-1" id="public-card-late">0</p>
+        </div>
+        <div class="metric-card p-5">
+          <div class="metric-icon mb-4"><i class="fa-solid fa-user-xmark"></i></div>
+          <p class="text-sm text-stone-500 font-medium">ขาด/ลา</p>
+          <p class="text-3xl font-bold text-rose-700 mt-1" id="public-card-absent">0</p>
+        </div>
+      </section>
+
+      <section class="mt-8">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h3 class="text-xl font-bold text-stone-800">รายชื่อแยกตามสถานะ</h3>
+            <p class="text-sm text-stone-500">กดดูรายชื่อเป็น popup ตามรายวิชาที่เลือก</p>
+          </div>
+          <button onclick="exportAttendanceExcel()" class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 transition">
+            <i class="fa-solid fa-file-excel mr-2"></i>ส่งออก Excel
+          </button>
+          <button onclick="showAttendanceMatrixPopup()" class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 transition">
+            <i class="fa-solid fa-table mr-2"></i>ตาราง 5 ครั้ง
+          </button>
+        </div>
+        <div id="publicAttendanceGroups" class="grid grid-cols-1 lg:grid-cols-4 gap-4"></div>
+      </section>
+
+      <div class="mt-8 text-center text-sm text-stone-400">
+        &copy; 2026 Student Attendance System
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== 2. STUDENT SCREEN ==================== -->
+  <div id="screen-student" class="app-screen min-h-screen p-4 sm:p-8 bg-gray-50">
+    <div class="max-w-md mx-auto relative mt-12">
+      <button onclick="showScreen('screen-home')" class="absolute -top-12 left-0 text-gray-500 hover:text-orange-700 flex items-center">
+        <i class="fa-solid fa-arrow-left mr-2"></i> กลับหน้าหลัก
+      </button>
+      <div class="glass-card p-6 sm:p-8">
+        <div class="text-center mb-8">
+          <h2 class="text-2xl font-bold text-gray-800">บันทึกการเข้าเรียน</h2>
+          <p class="text-gray-500 text-sm mt-1">กรุณากรอกข้อมูลให้ครบถ้วนและถูกต้อง</p>
+        </div>
+        <form id="attendanceForm" onsubmit="submitStudentForm(event)" class="space-y-5">
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">รหัสนักศึกษา <span class="text-red-500">*</span></label>
+            <input type="text" id="student_id" required pattern="[0-9\-]+" class="w-full px-4 py-3 rounded-lg border border-gray-300 focus-brick outline-none transition" placeholder="เช่น 6400000000">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">ชื่อ - นามสกุล <span class="text-red-500">*</span></label>
+            <input type="text" id="full_name" required class="w-full px-4 py-3 rounded-lg border border-gray-300 focus-brick outline-none transition" placeholder="นายเรียนดี รักศึกษา">
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">เลือกรายวิชา <span class="text-red-500">*</span></label>
+            <select id="course_id" required class="w-full px-4 py-3 rounded-lg border border-gray-300 focus-brick outline-none transition bg-white">
+              <option value="">กำลังโหลดรายวิชา...</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-gray-700 mb-1">รหัสเช็คชื่อ (PIN) <span class="text-red-500">*</span></label>
+            <input type="text" id="check_code" required class="w-full px-4 py-3 rounded-lg border border-gray-300 focus-brick outline-none transition text-center text-xl tracking-widest font-bold" placeholder="XXXXXX">
+          </div>
+          <button type="submit" id="submitBtn" class="w-full py-4 mt-4 rounded-xl btn-primary font-bold text-lg">
+            <i class="fa-regular fa-calendar-check mr-2"></i> ยืนยันการเช็คชื่อ
+          </button>
+        </form>
+        <div id="resultBox" class="hidden mt-6 p-4 rounded-lg border text-center"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. ADMIN LOGIN SCREEN ==================== -->
+  <div id="screen-admin-login" class="app-screen min-h-screen items-center justify-center p-4 relative z-50 bg-stone-900">
+    <button onclick="showScreen('screen-home')" class="absolute top-6 left-6 text-gray-400 hover:text-white flex items-center">
+      <i class="fa-solid fa-arrow-left mr-2"></i> กลับหน้าหลัก
+    </button>
+    <div class="bg-white p-8 rounded-xl shadow-2xl w-full max-w-sm text-center">
+      <div class="w-16 h-16 bg-orange-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+        <i class="fa-solid fa-lock text-2xl text-orange-700"></i>
+      </div>
+      <h2 class="text-2xl font-bold mb-6 text-gray-800">เข้าสู่ระบบจัดการ</h2>
+      <input type="password" id="adminPassword" placeholder="รหัสผ่านอาจารย์" class="w-full px-4 py-3 rounded-lg border focus-brick outline-none mb-4 text-center">
+      <button onclick="adminLogin()" id="loginBtn" class="w-full btn-primary py-3 rounded-lg transition font-medium">เข้าสู่ระบบ</button>
+    </div>
+  </div>
+
+  <!-- ==================== 4. ADMIN DASHBOARD SCREEN ==================== -->
+  <div id="screen-admin-dashboard" class="app-screen min-h-screen public-shell pb-10">
+    <!-- Navbar -->
+    <nav class="bg-white/90 backdrop-blur shadow-sm border-b border-orange-100">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between h-16">
+          <div class="flex items-center">
+            <i class="fa-solid fa-chalkboard-user text-2xl text-orange-700 mr-3"></i>
+            <span class="font-bold text-xl text-gray-800">Admin Panel</span>
+          </div>
+          <div class="flex items-center">
+             <button onclick="showScreen('screen-home')" class="text-sm text-red-500 hover:text-red-700 font-medium">
+               <i class="fa-solid fa-sign-out-alt mr-1"></i> ออกจากระบบ
+             </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col md:flex-row gap-6">
+      <!-- Sidebar Menu -->
+      <div class="w-full md:w-64 flex-shrink-0">
+        <div class="bg-white rounded-xl admin-card p-3 space-y-1">
+          <button onclick="switchAdminTab('dashboard')" class="admin-tab-btn w-full text-left px-4 py-3 rounded-lg flex items-center font-medium bg-orange-50 text-orange-700 transition" id="tab-dashboard">
+            <i class="fa-solid fa-chart-pie w-6"></i> ภาพรวม
+          </button>
+          <button onclick="switchAdminTab('courses')" class="admin-tab-btn w-full text-left px-4 py-3 rounded-lg flex items-center font-medium text-gray-600 hover:bg-gray-50 transition" id="tab-courses">
+            <i class="fa-solid fa-book w-6"></i> รายวิชา
+          </button>
+          <button onclick="switchAdminTab('sessions')" class="admin-tab-btn w-full text-left px-4 py-3 rounded-lg flex items-center font-medium text-gray-600 hover:bg-gray-50 transition" id="tab-sessions">
+            <i class="fa-regular fa-calendar-plus w-6"></i> เปิดรอบเช็คชื่อ
+          </button>
+          <button onclick="switchAdminTab('attendance')" class="admin-tab-btn w-full text-left px-4 py-3 rounded-lg flex items-center font-medium text-gray-600 hover:bg-gray-50 transition" id="tab-attendance">
+            <i class="fa-solid fa-clipboard-list w-6"></i> ประวัติเช็คชื่อ
+          </button>
+          <button onclick="openSpreadsheet()" class="w-full text-left px-4 py-3 rounded-lg flex items-center font-medium text-green-700 hover:bg-green-50 transition mt-4 border border-green-100">
+            <i class="fa-solid fa-file-excel w-6"></i> เปิด Google Sheets
+          </button>
+        </div>
+      </div>
+
+      <!-- Content Area -->
+      <div class="flex-1">
+        
+        <!-- Tab 1: Dashboard -->
+        <div id="view-dashboard" class="admin-tab-content space-y-6">
+          <h2 class="text-2xl font-bold text-gray-800">ภาพรวมระบบ</h2>
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="bg-white p-6 rounded-xl admin-card border-l-4 border-orange-600">
+              <p class="text-sm text-gray-500 font-medium">วิชาทั้งหมด</p>
+              <p class="text-3xl font-bold text-gray-800 mt-2" id="dash-courses">0</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl admin-card border-l-4 border-green-500">
+              <p class="text-sm text-gray-500 font-medium">มาเรียน (ครั้ง)</p>
+              <p class="text-3xl font-bold text-green-600 mt-2" id="dash-present">0</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl admin-card border-l-4 border-yellow-500">
+              <p class="text-sm text-gray-500 font-medium">สาย (ครั้ง)</p>
+              <p class="text-3xl font-bold text-yellow-600 mt-2" id="dash-late">0</p>
+            </div>
+            <div class="bg-white p-6 rounded-xl admin-card border-l-4 border-red-500">
+              <p class="text-sm text-gray-500 font-medium">ขาด/ลา (ครั้ง)</p>
+              <p class="text-3xl font-bold text-red-600 mt-2" id="dash-absent">0</p>
+            </div>
+          </div>
+          <div class="bg-white p-5 rounded-xl admin-card">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+              <div>
+                <h3 class="text-lg font-bold text-gray-800">รายชื่อแยกตามสถานะ</h3>
+                <p class="text-sm text-gray-500">กดดูรายชื่อเป็น popup และส่งออก Excel ได้</p>
+              </div>
+              <button onclick="exportAttendanceExcel()" class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-green-600 text-white font-medium hover:bg-green-700 transition">
+                <i class="fa-solid fa-file-excel mr-2"></i>ส่งออก Excel
+              </button>
+              <button onclick="showAttendanceMatrixPopup()" class="inline-flex items-center justify-center px-4 py-2 rounded-lg bg-orange-600 text-white font-medium hover:bg-orange-700 transition">
+                <i class="fa-solid fa-table mr-2"></i>ตาราง 5 ครั้ง
+              </button>
+            </div>
+            <div id="adminAttendanceGroups" class="grid grid-cols-1 lg:grid-cols-4 gap-4"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Courses -->
+        <div id="view-courses" class="admin-tab-content hidden space-y-6">
+          <div class="flex justify-between items-center">
+            <h2 class="text-2xl font-bold text-gray-800">จัดการรายวิชา</h2>
+            <button onclick="document.getElementById('addCourseForm').classList.toggle('hidden')" class="btn-primary px-4 py-2 rounded-lg text-sm font-medium">
+              <i class="fa-solid fa-plus mr-1"></i> เพิ่มรายวิชา
+            </button>
+          </div>
+
+          <div id="addCourseForm" class="hidden bg-white p-6 rounded-xl admin-card mb-6">
+            <h3 class="font-bold text-lg mb-4">เพิ่มรายวิชาใหม่</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <div><label class="text-sm text-gray-600">รหัสวิชา</label><input type="text" id="c_id" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+              <div><label class="text-sm text-gray-600">ชื่อวิชา</label><input type="text" id="c_name" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+              <div><label class="text-sm text-gray-600">ชื่อผู้สอน</label><input type="text" id="c_teacher" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+              <div class="grid grid-cols-2 gap-2">
+                <div><label class="text-sm text-gray-600">ภาคเรียน</label><input type="text" id="c_term" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+                <div><label class="text-sm text-gray-600">ปีการศึกษา</label><input type="text" id="c_year" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+              </div>
+            </div>
+            <button onclick="saveCourse()" id="btnSaveCourse" class="bg-green-600 text-white px-6 py-2 rounded shadow hover:bg-green-700">บันทึก</button>
+          </div>
+
+          <div class="bg-white rounded-xl admin-card overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th class="px-6 py-3 text-left">รหัสวิชา</th>
+                    <th class="px-6 py-3 text-left">ชื่อวิชา</th>
+                    <th class="px-6 py-3 text-left">ผู้สอน</th>
+                    <th class="px-6 py-3 text-left">เทอม/ปี</th>
+                  </tr>
+                </thead>
+                <tbody id="coursesTableBody" class="bg-white divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 3: Sessions -->
+        <div id="view-sessions" class="admin-tab-content hidden space-y-6">
+          <div class="flex justify-between items-center">
+            <h2 class="text-2xl font-bold text-gray-800">เปิดรอบเช็คชื่อ (Sessions)</h2>
+            <button onclick="document.getElementById('addSessionForm').classList.toggle('hidden')" class="btn-primary px-4 py-2 rounded-lg text-sm font-medium">
+              <i class="fa-solid fa-plus mr-1"></i> สร้างรอบใหม่
+            </button>
+          </div>
+
+          <div id="addSessionForm" class="hidden bg-white p-6 rounded-xl admin-card mb-6">
+            <h3 class="font-bold text-lg mb-4">สร้างรอบเช็คชื่อใหม่</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <div class="md:col-span-2">
+                <label class="text-sm text-gray-600">รายวิชา</label>
+                <select id="s_course" class="w-full border rounded p-2 mt-1 bg-white focus-brick outline-none"></select>
+              </div>
+              <div><label class="text-sm text-gray-600">วันที่</label><input type="date" id="s_date" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+              <div><label class="text-sm text-gray-600">รหัส PIN ให้นักศึกษา</label><input type="text" id="s_code" class="w-full border rounded p-2 mt-1 font-bold text-center focus-brick outline-none" placeholder="เช่น 123456" maxlength="6"></div>
+              <div><label class="text-sm text-gray-600">เวลาเปิด (Start)</label><input type="time" id="s_start" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+              <div><label class="text-sm text-gray-600">เวลาปิด (End)</label><input type="time" id="s_end" class="w-full border rounded p-2 mt-1 focus-brick outline-none"></div>
+            </div>
+            <p class="text-xs text-red-500 mb-4">* ระบบจะบันทึก "สาย" อัตโนมัติหากนักศึกษาเช็คชื่อหลังเวลาเปิด 15 นาที</p>
+            <button onclick="saveSession()" id="btnSaveSession" class="bg-green-600 text-white px-6 py-2 rounded shadow hover:bg-green-700">สร้างรอบเช็คชื่อ</button>
+          </div>
+
+          <div class="bg-white rounded-xl admin-card overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="min-w-full divide-y divide-gray-200">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th class="px-6 py-3 text-left">วันที่</th>
+                    <th class="px-6 py-3 text-left">วิชา</th>
+                    <th class="px-6 py-3 text-center">เวลา</th>
+                    <th class="px-6 py-3 text-center">PIN</th>
+                    <th class="px-6 py-3 text-center">สถานะ</th>
+                    <th class="px-6 py-3 text-center">QR / จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody id="sessionsTableBody" class="bg-white divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 4: Attendance History -->
+        <div id="view-attendance" class="admin-tab-content hidden space-y-6">
+          <div class="flex justify-between items-center">
+            <h2 class="text-2xl font-bold text-gray-800">ประวัติการเช็คชื่อ</h2>
+            <button onclick="loadAttendance()" class="text-orange-700 hover:text-orange-900 bg-orange-50 px-3 py-1 rounded">
+              <i class="fa-solid fa-rotate-right"></i> รีเฟรช
+            </button>
+          </div>
+
+          <div class="bg-white rounded-xl admin-card overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="min-w-full divide-y divide-gray-200 text-sm">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th class="px-4 py-3 text-left">เวลาที่เช็ค</th>
+                    <th class="px-4 py-3 text-left">รหัสนักศึกษา</th>
+                    <th class="px-4 py-3 text-left">ชื่อ-สกุล</th>
+                    <th class="px-4 py-3 text-left">รหัสวิชา</th>
+                    <th class="px-4 py-3 text-center">สถานะ</th>
+                    <th class="px-4 py-3 text-center">เปลี่ยนสถานะ</th>
+                  </tr>
+                </thead>
+                <tbody id="attTableBody" class="bg-white divide-y divide-gray-200"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    // ฝัง URL ของ Google Apps Script ที่ Deploy ไว้
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbzvdU8aMf8aXmlCTYt7EMkz4T9i4Vrts-xjUxtMAQ7_pGEJkGmerYUE1BcAVFGqdj3t/exec";
+    let isAdminLoggedIn = false;
+    let pendingQrData = null;
+    let latestAttendanceRows = [];
+    let latestStudentMasterRows = [];
+
+    // ฟังก์ชันหลักสำหรับเชื่อมต่อกับ Backend
+    async function apiCall(action, data = null) {
+      try {
+        const response = await fetch(WEB_APP_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // ใช้ text/plain เพื่อป้องกัน CORS Preflight
+          body: JSON.stringify({ action: action, data: data })
+        });
+        const result = await response.json();
+        if (result.success) {
+          return result.data;
+        } else {
+          throw new Error(result.error);
+        }
+      } catch (error) {
+        console.error("API Error:", error);
+        throw error;
+      }
+    }
+
+    // --- Utilities & UI State ---
+    function showLoading(buttonId) {
+      const btn = document.getElementById(buttonId);
+      if(btn) {
+        btn.dataset.originalText = btn.innerHTML;
+        btn.innerHTML = '<div class="loader"></div> กำลังประมวลผล...';
+        btn.disabled = true;
+        btn.classList.add('opacity-70', 'cursor-not-allowed');
+      }
+    }
+
+    function hideLoading(buttonId) {
+      const btn = document.getElementById(buttonId);
+      if(btn && btn.dataset.originalText) {
+        btn.innerHTML = btn.dataset.originalText;
+        btn.disabled = false;
+        btn.classList.remove('opacity-70', 'cursor-not-allowed');
+      }
+    }
+
+    function showToast(icon, title) {
+      Swal.mixin({ toast: true, position: 'top-end', showConfirmButton: false, timer: 3000, timerProgressBar: true })
+        .fire({ icon: icon, title: title });
+    }
+
+    function updateMetric(ids, value) {
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = value ?? 0;
+      });
+    }
+
+    function getCourseId(course) {
+      return course.course_id || course.id || '';
+    }
+
+    function getCourseName(course) {
+      return course.course_name || course.name || '';
+    }
+
+    function getQrDataFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+      const source = params.get('check_code') ? params : hashParams;
+      const courseId = source.get('course_id');
+      const checkCode = source.get('check_code');
+      if (!courseId || !checkCode) return null;
+      return { course_id: courseId, check_code: checkCode };
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function getSelectedCourseFilter() {
+      return document.getElementById('publicCourseFilter')?.value || '';
+    }
+
+    function filterAttendanceByCourse(rows) {
+      const courseFilter = getSelectedCourseFilter();
+      if (!courseFilter) return rows || [];
+      return (rows || []).filter(row => String(row.course_id || '') === String(courseFilter));
+    }
+
+    function getAttendanceTime(row) {
+      return row.check_time || row.timestamp || row.created_at || row.date_time || '';
+    }
+
+    function getStatusMeta() {
+      return [
+        { status: 'มาเรียน', icon: 'fa-user-check', iconClass: 'bg-green-50 text-green-700' },
+        { status: 'สาย', icon: 'fa-clock', iconClass: 'bg-yellow-50 text-yellow-700' },
+        { status: 'ขาด', icon: 'fa-user-xmark', iconClass: 'bg-red-50 text-red-700' },
+        { status: 'ลา', icon: 'fa-user-clock', iconClass: 'bg-indigo-50 text-indigo-700' }
+      ];
+    }
+
+    function getAttendanceDate(row) {
+      const raw = row.session_date || getAttendanceTime(row);
+      if (!raw) return '';
+      const text = String(raw);
+      if (text.includes('T')) return text.slice(0, 10);
+      return text.split(' ')[0] || text;
+    }
+
+    function getSessionKey(row) {
+      return row.session_id || `${row.course_id || ''}|${getAttendanceDate(row) || getAttendanceTime(row) || ''}`;
+    }
+
+    function getStudentKey(row) {
+      return row.student_id || row.full_name || '';
+    }
+
+    function normalizeStudentMaster(row) {
+      return {
+        student_id: row.student_id || row.id || row.student_code || '',
+        full_name: row.full_name || row.name || row.student_name || ''
+      };
+    }
+
+    function getMatrixCourseId(rows) {
+      const selected = getSelectedCourseFilter();
+      if (selected) return selected;
+
+      const uniqueCourses = [...new Set((rows || []).map(row => row.course_id).filter(Boolean))];
+      return uniqueCourses.length === 1 ? uniqueCourses[0] : '';
+    }
+
+    function buildAttendanceMatrix() {
+      const courseId = getMatrixCourseId(latestAttendanceRows);
+      if (!courseId) {
+        return { courseId: '', sessions: [], students: [], rows: [] };
+      }
+
+      const courseRows = latestAttendanceRows.filter(row => String(row.course_id || '') === String(courseId));
+      const sessionMap = new Map();
+      courseRows.forEach(row => {
+        const key = getSessionKey(row);
+        if (!key) return;
+        if (!sessionMap.has(key)) {
+          sessionMap.set(key, {
+            key,
+            date: getAttendanceDate(row),
+            label: getAttendanceDate(row) || `ครั้งที่ ${sessionMap.size + 1}`
+          });
+        }
+      });
+
+      const sessions = [...sessionMap.values()]
+        .sort((a, b) => String(a.date || a.label).localeCompare(String(b.date || b.label)))
+        .slice(0, 5);
+
+      while (sessions.length < 5) {
+        sessions.push({ key: `placeholder-${sessions.length + 1}`, date: '', label: `ครั้งที่ ${sessions.length + 1}`, placeholder: true });
+      }
+
+      const studentMap = new Map();
+      latestStudentMasterRows.forEach(rawStudent => {
+        const student = normalizeStudentMaster(rawStudent);
+        const key = student.student_id || student.full_name;
+        if (!key) return;
+        studentMap.set(key, {
+          key,
+          student_id: student.student_id,
+          full_name: student.full_name || '-',
+          statuses: {}
+        });
+      });
+
+      courseRows.forEach(row => {
+        const key = getStudentKey(row);
+        if (!key) return;
+        if (!studentMap.has(key)) {
+          studentMap.set(key, {
+            key,
+            student_id: row.student_id || '',
+            full_name: row.full_name || '-',
+            statuses: {}
+          });
+        }
+        const sessionKey = getSessionKey(row);
+        if (sessionKey) studentMap.get(key).statuses[sessionKey] = row.status || '-';
+      });
+
+      const students = [...studentMap.values()].sort((a, b) => {
+        const idA = String(a.student_id || a.full_name);
+        const idB = String(b.student_id || b.full_name);
+        return idA.localeCompare(idB);
+      });
+
+      const rows = students.map((student, index) => {
+        const result = {
+          index: index + 1,
+          student_id: student.student_id,
+          full_name: student.full_name,
+          course_id: courseId
+        };
+        sessions.forEach((session, sessionIndex) => {
+          result[`ครั้งที่ ${sessionIndex + 1}`] = session.placeholder ? '-' : (student.statuses[session.key] || 'ขาด');
+        });
+        return result;
+      });
+
+      return { courseId, sessions, students, rows };
+    }
+
+    function renderAttendanceGroups(containerId, rows) {
+      const container = document.getElementById(containerId);
+      if (!container) return;
+
+      const statusMeta = getStatusMeta();
+
+      container.innerHTML = statusMeta.map(meta => {
+        const list = (rows || []).filter(row => row.status === meta.status);
+
+        return `
+          <div class="status-list-card bg-white rounded-xl admin-card p-4 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center">
+                <span class="w-10 h-10 rounded-lg ${meta.iconClass} flex items-center justify-center mr-3">
+                  <i class="fa-solid ${meta.icon}"></i>
+                </span>
+                <div>
+                  <h4 class="font-bold text-gray-800">${meta.status}</h4>
+                  <p class="text-xs text-gray-500">${list.length} รายการในรายวิชาที่เลือก</p>
+                </div>
+              </div>
+              <p class="text-4xl font-bold text-gray-800 mt-5">${list.length}</p>
+            </div>
+            <div class="flex gap-2 mt-5">
+              <button onclick="showAttendancePopup('${meta.status}')" class="flex-1 px-3 py-2 rounded-lg bg-orange-50 text-orange-700 text-sm font-medium hover:bg-orange-100 transition">
+                <i class="fa-solid fa-list mr-1"></i>ดูรายชื่อ
+              </button>
+              <button onclick="exportAttendanceExcel('${meta.status}')" class="px-3 py-2 rounded-lg bg-green-50 text-green-700 text-sm font-medium hover:bg-green-100 transition">
+                <i class="fa-solid fa-file-excel"></i>
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function showAttendancePopup(status) {
+      const rows = latestAttendanceRows.filter(row => row.status === status);
+      const course = getSelectedCourseFilter() || 'ทุกรายวิชา';
+      const rowsHtml = rows.map((row, index) => `
+        <tr>
+          <td class="px-3 py-2 text-center">${index + 1}</td>
+          <td class="px-3 py-2">
+            <div class="font-medium text-gray-800">${escapeHtml(row.full_name || '-')}</div>
+            <div class="text-xs text-gray-500">${escapeHtml(row.student_id || '-')}</div>
+          </td>
+          <td class="px-3 py-2 text-sm text-gray-600">${escapeHtml(row.course_id || '-')}</td>
+          <td class="px-3 py-2 text-sm text-gray-600">${escapeHtml(getAttendanceTime(row) || '-')}</td>
+        </tr>
+      `).join('');
+
+      Swal.fire({
+        title: `รายชื่อ${status}`,
+        html: `
+          <div class="text-left">
+            <div class="mb-3 text-sm text-gray-500">รายวิชา: ${escapeHtml(course)} | ทั้งหมด ${rows.length} รายการ</div>
+            <div class="max-h-[60vh] overflow-auto rounded-lg border border-orange-100">
+              <table class="min-w-full text-sm">
+                <thead>
+                  <tr>
+                    <th class="px-3 py-2 text-center">#</th>
+                    <th class="px-3 py-2 text-left">ชื่อ-สกุล</th>
+                    <th class="px-3 py-2 text-left">วิชา</th>
+                    <th class="px-3 py-2 text-left">เวลา</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                  ${rowsHtml || '<tr><td colspan="4" class="px-3 py-8 text-center text-gray-400">ยังไม่มีข้อมูล</td></tr>'}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `,
+        width: '56rem',
+        showConfirmButton: rows.length > 0,
+        confirmButtonText: 'ส่งออก Excel',
+        confirmButtonColor: '#16a34a',
+        showCancelButton: true,
+        cancelButtonText: 'ปิด'
+      }).then(result => {
+        if (result.isConfirmed) exportAttendanceExcel(status);
+      });
+    }
+
+    function showAttendanceMatrixPopup() {
+      const matrix = buildAttendanceMatrix();
+      if (!matrix.courseId) {
+        Swal.fire('เลือกรายวิชาก่อน', 'กรุณาเลือกรายวิชาที่ต้องการแสดงตารางการเข้าเรียน 5 ครั้ง', 'info');
+        return;
+      }
+
+      if (!matrix.rows.length) {
+        Swal.fire('ไม่มีรายชื่อ Master', 'ยังไม่มีรายชื่อนักศึกษาในรายวิชานี้สำหรับสร้างตาราง', 'info');
+        return;
+      }
+
+      const sessionHeaders = matrix.sessions.map((session, index) => `
+        <th class="px-3 py-2 text-center">
+          <div>ครั้งที่ ${index + 1}</div>
+          <div class="text-[11px] font-normal text-orange-700">${escapeHtml(session.date || '-')}</div>
+        </th>
+      `).join('');
+
+      const bodyRows = matrix.rows.map(row => `
+        <tr>
+          <td class="px-3 py-2 text-center">${row.index}</td>
+          <td class="px-3 py-2 whitespace-nowrap">${escapeHtml(row.student_id || '-')}</td>
+          <td class="px-3 py-2 min-w-48">${escapeHtml(row.full_name || '-')}</td>
+          ${matrix.sessions.map((session, index) => {
+            const status = row[`ครั้งที่ ${index + 1}`] || '-';
+            return `<td class="px-3 py-2 text-center"><span class="status-badge status-${status}">${escapeHtml(status)}</span></td>`;
+          }).join('')}
+        </tr>
+      `).join('');
+
+      Swal.fire({
+        title: `ตารางเข้าเรียน 5 ครั้ง`,
+        html: `
+          <div class="text-left">
+            <div class="mb-3 text-sm text-gray-500">รายวิชา: ${escapeHtml(matrix.courseId)} | รายชื่อ Master ${matrix.rows.length} คน</div>
+            <div class="max-h-[65vh] overflow-auto rounded-lg border border-orange-100">
+              <table class="min-w-full text-sm">
+                <thead>
+                  <tr>
+                    <th class="px-3 py-2 text-center">#</th>
+                    <th class="px-3 py-2 text-left">รหัสนักศึกษา</th>
+                    <th class="px-3 py-2 text-left">ชื่อ Master</th>
+                    ${sessionHeaders}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">${bodyRows}</tbody>
+              </table>
+            </div>
+          </div>
+        `,
+        width: '72rem',
+        confirmButtonText: 'ส่งออก Excel',
+        confirmButtonColor: '#16a34a',
+        showCancelButton: true,
+        cancelButtonText: 'ปิด'
+      }).then(result => {
+        if (result.isConfirmed) exportAttendanceMatrixExcel();
+      });
+    }
+
+    function renderAllAttendanceGroups(rows) {
+      renderAttendanceGroups('publicAttendanceGroups', rows);
+      renderAttendanceGroups('adminAttendanceGroups', rows);
+    }
+
+    function loadAttendanceSummary() {
+      const courseFilter = getSelectedCourseFilter();
+      renderAllAttendanceGroups([]);
+      const masterPromise = courseFilter
+        ? apiCall('getStudentMasterList', { course_id: courseFilter }).catch(() => [])
+        : Promise.resolve([]);
+
+      Promise.all([
+        apiCall('getAttendanceList', { course_id: courseFilter }),
+        masterPromise
+      ]).then(([attendanceData, masterData]) => {
+        latestAttendanceRows = filterAttendanceByCourse(attendanceData);
+        latestStudentMasterRows = masterData || [];
+        renderAllAttendanceGroups(latestAttendanceRows);
+      }).catch(err => {
+        latestAttendanceRows = [];
+        latestStudentMasterRows = [];
+        renderAllAttendanceGroups([]);
+        console.error(err);
+      });
+    }
+
+    function exportAttendanceExcel(statusFilter = '') {
+      if (!window.XLSX) {
+        Swal.fire('ไม่สามารถส่งออกได้', 'ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel', 'error');
+        return;
+      }
+
+      const rows = statusFilter ? latestAttendanceRows.filter(row => row.status === statusFilter) : latestAttendanceRows;
+      if (!rows.length) {
+        Swal.fire('ไม่มีข้อมูล', 'ยังไม่มีรายชื่อสำหรับส่งออก', 'info');
+        return;
+      }
+
+      const exportRows = rows.map((row, index) => ({
+        'ลำดับ': index + 1,
+        'สถานะ': row.status || '',
+        'เวลาที่เช็ค': getAttendanceTime(row),
+        'รหัสนักศึกษา': row.student_id || '',
+        'ชื่อ-สกุล': row.full_name || '',
+        'รหัสวิชา': row.course_id || ''
+      }));
+      const worksheet = XLSX.utils.json_to_sheet(exportRows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Attendance');
+
+      const course = getSelectedCourseFilter() || 'all';
+      const statusPart = statusFilter || 'all_status';
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `attendance_${course}_${statusPart}_${today}.xlsx`);
+    }
+
+    function exportAttendanceMatrixExcel() {
+      if (!window.XLSX) {
+        Swal.fire('ไม่สามารถส่งออกได้', 'ไม่พบไลบรารีสำหรับสร้างไฟล์ Excel', 'error');
+        return;
+      }
+
+      const matrix = buildAttendanceMatrix();
+      if (!matrix.courseId || !matrix.rows.length) {
+        Swal.fire('ไม่มีข้อมูล', 'ยังไม่มีตาราง 5 ครั้งสำหรับส่งออก', 'info');
+        return;
+      }
+
+      const exportRows = matrix.rows.map(row => {
+        const record = {
+          'ลำดับ': row.index,
+          'รหัสนักศึกษา': row.student_id || '',
+          'ชื่อ Master': row.full_name || '',
+          'รหัสวิชา': row.course_id || ''
+        };
+        matrix.sessions.forEach((session, index) => {
+          const label = session.date ? `ครั้งที่ ${index + 1} (${session.date})` : `ครั้งที่ ${index + 1}`;
+          record[label] = row[`ครั้งที่ ${index + 1}`] || '-';
+        });
+        return record;
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(exportRows);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Attendance 5 Times');
+      const today = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(workbook, `attendance_matrix_${matrix.courseId}_${today}.xlsx`);
+    }
+
+    // --- Screen Navigation (SPA) ---
+    function showScreen(screenId) {
+      document.querySelectorAll('.app-screen').forEach(el => {
+        el.classList.remove('active-flex', 'active-block');
+      });
+      
+      const target = document.getElementById(screenId);
+      if (screenId === 'screen-admin-dashboard' && !isAdminLoggedIn) {
+        showScreen('screen-admin-login');
+        return;
+      }
+
+      if (screenId === 'screen-admin-login') {
+        target.classList.add('active-flex');
+      } else {
+        target.classList.add('active-block');
+      }
+
+      if (screenId === 'screen-home') {
+        isAdminLoggedIn = false;
+        loadDashboardStats();
+        loadPublicCourseFilter();
+      }
+
+      if (screenId === 'screen-student') {
+        document.getElementById('course_id').innerHTML = '<option value="">กำลังโหลดรายวิชา...</option>';
+        apiCall('getActiveCoursesForStudent').then(populateCourses).catch(err => console.error(err));
+      }
+    }
+
+    // --- Student Functions ---
+    function populateCourses(courses) {
+      const select = document.getElementById('course_id');
+      select.innerHTML = '<option value="">-- เลือกรายวิชา --</option>';
+      courses.forEach(c => {
+        const opt = document.createElement('option');
+        const id = getCourseId(c);
+        const name = getCourseName(c);
+        opt.value = id; opt.textContent = `${id} - ${name}`;
+        select.appendChild(opt);
+      });
+
+      if (pendingQrData) {
+        select.value = pendingQrData.course_id;
+        document.getElementById('check_code').value = pendingQrData.check_code;
+        pendingQrData = null;
+        document.getElementById('student_id').focus();
+        showToast('info', 'สแกน QR สำเร็จ กรุณากรอกข้อมูลนักศึกษา');
+      }
+    }
+
+    function submitStudentForm(e) {
+      e.preventDefault();
+      const data = {
+        student_id: document.getElementById('student_id').value.trim(),
+        full_name: document.getElementById('full_name').value.trim(),
+        course_id: document.getElementById('course_id').value,
+        check_code: document.getElementById('check_code').value.trim()
+      };
+
+      if(!data.course_id) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกรายวิชา', 'warning');
+
+      showLoading('submitBtn');
+      apiCall('submitAttendance', data).then((res) => {
+        hideLoading('submitBtn');
+        document.getElementById('attendanceForm').reset();
+        
+        let isPresent = res.status === 'มาเรียน';
+        Swal.fire({
+          title: 'บันทึกสำเร็จ!',
+          html: `คุณได้รับการบันทึกสถานะ: <b>${res.status}</b><br>เวลา: ${res.checkTime}`,
+          icon: isPresent ? 'success' : 'warning'
+        });
+
+        const rBox = document.getElementById('resultBox');
+        rBox.className = `mt-6 p-4 rounded-lg border text-center block ${isPresent ? 'bg-green-50 border-green-200' : 'bg-yellow-50 border-yellow-200'}`;
+        rBox.innerHTML = `<h3 class="font-bold ${isPresent ? 'text-green-600' : 'text-yellow-600'} text-lg mb-1">สถานะ: ${res.status}</h3><p class="text-sm text-gray-600">บันทึกเมื่อ: ${res.checkTime}</p>`;
+      }).catch((err) => {
+        hideLoading('submitBtn');
+        Swal.fire('ไม่สามารถเช็คชื่อได้', err.message, 'error');
+      });
+    }
+
+    // --- Admin Authentication ---
+    function adminLogin() {
+      const pwd = document.getElementById('adminPassword').value;
+      if(!pwd) return;
+      showLoading('loginBtn');
+      
+      apiCall('verifyAdmin', pwd).then(() => {
+          hideLoading('loginBtn');
+          isAdminLoggedIn = true;
+          document.getElementById('adminPassword').value = '';
+          showScreen('screen-admin-dashboard');
+          switchAdminTab('dashboard');
+        }).catch((err) => {
+          hideLoading('loginBtn');
+          Swal.fire('ผิดพลาด', err.message, 'error');
+        });
+    }
+    document.getElementById('adminPassword').addEventListener('keypress', (e) => { if (e.key === 'Enter') adminLogin(); });
+
+    // --- Admin Dashboard Functions ---
+    function switchAdminTab(tabId) {
+      document.querySelectorAll('.admin-tab-content').forEach(el => el.classList.add('hidden'));
+      document.getElementById('view-' + tabId).classList.remove('hidden');
+      
+      document.querySelectorAll('.admin-tab-btn').forEach(el => {
+        el.className = 'admin-tab-btn w-full text-left px-4 py-3 rounded-lg flex items-center font-medium text-gray-600 hover:bg-orange-50 transition';
+      });
+      document.getElementById('tab-' + tabId).className = 'admin-tab-btn w-full text-left px-4 py-3 rounded-lg flex items-center font-medium bg-orange-50 text-orange-700 transition';
+
+      if(tabId === 'dashboard') loadDashboardStats();
+      if(tabId === 'courses') loadCourses();
+      if(tabId === 'sessions') { loadCoursesForSelect(); loadSessions(); }
+      if(tabId === 'attendance') loadAttendance();
+    }
+
+    function loadPublicCourseFilter() {
+      const select = document.getElementById('publicCourseFilter');
+      if (!select || select.dataset.loaded === 'true') return;
+
+      apiCall('getActiveCoursesForStudent').catch(() => apiCall('getCourses')).then(data => {
+        select.innerHTML = '<option value="">ทุกรายวิชา</option>';
+        (data || []).forEach(course => {
+          const id = getCourseId(course);
+          const name = getCourseName(course);
+          if (!id) return;
+          const opt = document.createElement('option');
+          opt.value = id;
+          opt.textContent = `${id} - ${name}`;
+          select.appendChild(opt);
+        });
+        select.dataset.loaded = 'true';
+      }).catch(console.error);
+    }
+
+    function loadDashboardStats() {
+      const courseFilter = document.getElementById('publicCourseFilter')?.value || '';
+      apiCall('getDashboardData', { course_id: courseFilter }).then(data => {
+        const absentLeave = (Number(data.absent) || 0) + (Number(data.leave) || 0);
+        updateMetric(['dash-courses', 'public-dash-courses', 'public-card-courses'], data.totalCourses);
+        updateMetric(['dash-present', 'public-dash-present', 'public-card-present'], data.present);
+        updateMetric(['dash-late', 'public-dash-late', 'public-card-late'], data.late);
+        updateMetric(['dash-absent', 'public-dash-absent', 'public-card-absent'], absentLeave);
+      }).catch(console.error);
+      loadAttendanceSummary();
+    }
+
+    function saveCourse() {
+      const data = {
+        course_id: document.getElementById('c_id').value,
+        course_name: document.getElementById('c_name').value,
+        teacher_name: document.getElementById('c_teacher').value,
+        semester: document.getElementById('c_term').value,
+        academic_year: document.getElementById('c_year').value
+      };
+      if(!data.course_id || !data.course_name) return alert('กรอกข้อมูลให้ครบ');
+      showLoading('btnSaveCourse');
+      apiCall('saveCourse', data).then(() => {
+        hideLoading('btnSaveCourse'); showToast('success', 'บันทึกวิชาสำเร็จ');
+        document.getElementById('addCourseForm').classList.add('hidden');
+        loadCourses();
+      }).catch(err => {
+         hideLoading('btnSaveCourse');
+         console.error(err);
+      });
+    }
+
+    function loadCourses() {
+      document.getElementById('coursesTableBody').innerHTML = '<tr><td colspan="4" class="text-center py-4">กำลังโหลด...</td></tr>';
+      apiCall('getCourses').then(data => {
+        let html = data.map(c => `<tr>
+          <td class="px-6 py-4 font-medium text-orange-700">${c.course_id}</td>
+          <td class="px-6 py-4">${c.course_name}</td>
+          <td class="px-6 py-4">${c.teacher_name}</td>
+          <td class="px-6 py-4">${c.semester}/${c.academic_year}</td>
+        </tr>`).join('');
+        document.getElementById('coursesTableBody').innerHTML = html || '<tr><td colspan="4" class="text-center py-4">ยังไม่มีข้อมูล</td></tr>';
+      }).catch(console.error);
+    }
+
+    function loadCoursesForSelect() {
+      apiCall('getCourses').then(data => {
+        const sel = document.getElementById('s_course');
+        sel.innerHTML = data.map(c => `<option value="${c.course_id}">${c.course_id} - ${c.course_name}</option>`).join('');
+      }).catch(console.error);
+      document.getElementById('s_date').valueAsDate = new Date();
+    }
+
+    function saveSession() {
+      const data = {
+        course_id: document.getElementById('s_course').value,
+        session_date: document.getElementById('s_date').value,
+        start_time: document.getElementById('s_start').value,
+        end_time: document.getElementById('s_end').value,
+        check_code: document.getElementById('s_code').value
+      };
+      if(!data.course_id || !data.start_time || !data.end_time || !data.check_code) return alert('กรอกข้อมูลให้ครบ');
+      showLoading('btnSaveSession');
+      apiCall('saveSession', data).then(() => {
+        hideLoading('btnSaveSession'); showToast('success', 'เปิดรอบเช็คชื่อสำเร็จ');
+        document.getElementById('addSessionForm').classList.add('hidden');
+        loadSessions();
+      }).catch(err => {
+         hideLoading('btnSaveSession');
+         console.error(err);
+      });
+    }
+
+    function loadSessions() {
+      document.getElementById('sessionsTableBody').innerHTML = '<tr><td colspan="6" class="text-center py-4">กำลังโหลด...</td></tr>';
+      apiCall('getSessions').then(data => {
+        let html = data.map(s => `<tr>
+          <td class="px-6 py-4 whitespace-nowrap">${s.session_date}</td>
+          <td class="px-6 py-4 font-medium">${s.course_id}</td>
+          <td class="px-6 py-4 text-center text-sm">${s.start_time} - ${s.end_time}</td>
+          <td class="px-6 py-4 text-center font-bold tracking-wider text-orange-700">${s.check_code}</td>
+          <td class="px-6 py-4 text-center"><span class="status-badge status-${s.status}">${s.status}</span></td>
+          <td class="px-6 py-4 text-center">
+            ${s.status === 'Active' ? `
+              <div class="flex items-center justify-center gap-2">
+                <button onclick="openQrModal('${encodeURIComponent(s.course_id)}', '${encodeURIComponent(s.check_code)}', '${encodeURIComponent(s.session_date)}')" class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded hover:bg-orange-200">
+                  <i class="fa-solid fa-qrcode mr-1"></i>QR
+                </button>
+                <button onclick="closeSession('${s.session_id}')" class="text-xs bg-red-100 text-red-600 px-2 py-1 rounded hover:bg-red-200">ปิดรับ</button>
+              </div>
+            ` : '-'}
+          </td>
+        </tr>`).join('');
+        document.getElementById('sessionsTableBody').innerHTML = html || '<tr><td colspan="6" class="text-center py-4">ยังไม่มีข้อมูล</td></tr>';
+      }).catch(console.error);
+    }
+
+    function buildQrCheckinUrl(courseId, checkCode) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('screen', 'student');
+      url.searchParams.set('course_id', courseId);
+      url.searchParams.set('check_code', checkCode);
+      return url.toString();
+    }
+
+    function openQrModal(encodedCourseId, encodedCheckCode, encodedDate) {
+      const courseId = decodeURIComponent(encodedCourseId);
+      const checkCode = decodeURIComponent(encodedCheckCode);
+      const sessionDate = decodeURIComponent(encodedDate);
+      const qrUrl = buildQrCheckinUrl(courseId, checkCode);
+
+      Swal.fire({
+        title: 'QR Code เช็คชื่อ',
+        html: `
+          <div class="space-y-3 text-center">
+            <p class="text-sm text-gray-600">ให้นักศึกษาสแกน QR นี้เพื่อเปิดหน้าฟอร์มพร้อมรายวิชาและ PIN</p>
+            <div id="qrCodeBox" class="qr-box"></div>
+            <div class="text-sm text-gray-700">
+              <div><b>รายวิชา:</b> ${courseId}</div>
+              <div><b>วันที่:</b> ${sessionDate || '-'}</div>
+              <div><b>PIN:</b> <span class="text-orange-700 font-bold tracking-widest">${checkCode}</span></div>
+            </div>
+          </div>
+        `,
+        confirmButtonText: 'ปิด',
+        confirmButtonColor: '#b4532a',
+        didOpen: () => {
+          const box = document.getElementById('qrCodeBox');
+          box.innerHTML = '';
+          new QRCode(box, {
+            text: qrUrl,
+            width: 220,
+            height: 220,
+            colorDark: '#2f241f',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.H
+          });
+        }
+      });
+    }
+
+    function closeSession(id) {
+      Swal.fire({ title: 'ยืนยันปิดรับเช็คชื่อ?', icon: 'warning', showCancelButton: true, confirmButtonText: 'ใช่, ปิดเดี๋ยวนี้' })
+      .then((result) => {
+        if (result.isConfirmed) {
+          apiCall('closeSession', id).then(() => {
+            showToast('success', 'ปิดรอบเช็คชื่อแล้ว'); loadSessions();
+          }).catch(console.error);
+        }
+      });
+    }
+
+    function loadAttendance() {
+      document.getElementById('attTableBody').innerHTML = '<tr><td colspan="6" class="text-center py-4">กำลังโหลด...</td></tr>';
+      apiCall('getAttendanceList').then(data => {
+        let html = data.map(a => `<tr>
+          <td class="px-4 py-3 whitespace-nowrap text-xs text-gray-500">${a.check_time}</td>
+          <td class="px-4 py-3 font-medium">${a.student_id}</td>
+          <td class="px-4 py-3">${a.full_name}</td>
+          <td class="px-4 py-3">${a.course_id}</td>
+          <td class="px-4 py-3 text-center"><span class="status-badge status-${a.status}">${a.status}</span></td>
+          <td class="px-4 py-3 text-center">
+            <select onchange="changeStatus('${a.attendance_id}', this.value)" class="text-xs border rounded p-1 bg-gray-50">
+              <option value="">เปลี่ยน...</option>
+              <option value="มาเรียน">มาเรียน</option>
+              <option value="สาย">สาย</option>
+              <option value="ขาด">ขาด</option>
+              <option value="ลา">ลา</option>
+            </select>
+          </td>
+        </tr>`).join('');
+        document.getElementById('attTableBody').innerHTML = html || '<tr><td colspan="6" class="text-center py-4">ยังไม่มีข้อมูล</td></tr>';
+      }).catch(console.error);
+    }
+
+    function changeStatus(id, newStatus) {
+      if(!newStatus) return;
+      apiCall('updateAttendanceStatus', { id: id, newStatus: newStatus }).then(() => {
+        showToast('success', 'อัพเดทสถานะแล้ว'); loadAttendance(); loadDashboardStats();
+      }).catch(console.error);
+    }
+
+    function openSpreadsheet() {
+      apiCall('getSpreadsheetUrl').then(url => window.open(url, '_blank')).catch(console.error);
+    }
+
+    pendingQrData = getQrDataFromUrl();
+    loadPublicCourseFilter();
+    loadDashboardStats();
+    if (pendingQrData) showScreen('screen-student');
+  </script>
+</body>
+</html>
